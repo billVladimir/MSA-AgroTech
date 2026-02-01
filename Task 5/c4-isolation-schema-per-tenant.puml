@@ -1,0 +1,25 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Container.puml
+
+title SaaS Core — C2 (Изоляция A: схема-на-тенанта)
+
+Person(customerUser, "Пользователь клиента")
+
+System_Boundary(core, "SaaS Core") {
+    Container(api, "Public API", "HTTPS", "API с учетом тенанта")
+    Container(iam, "IAM", "OIDC/OAuth2", "Аутентификация и авторизация с учетом тенанта")
+    Container(cfg, "Сервис конфигураций", "HTTPS", "Политики и конфигурации для Edge")
+    Container(ingest, "Сервис приема данных", "AMQP/HTTPS", "Прием потоков данных с ферм")
+    Container(analytics, "Сервис аналитики", "Внутренний", "Отчеты и использование")
+    ContainerDb(db, "Основная БД", "PostgreSQL", "Одна БД, схемы для каждого тенанта")
+}
+
+Rel(customerUser, api, "Использует", "HTTPS")
+Rel(api, iam, "Аутентификация", "OIDC")
+Rel(api, cfg, "CRUD конфигураций", "HTTPS")
+Rel(ingest, db, "Чтение/запись схемы тенанта", "SQL (схема=тенант)")
+Rel(cfg, db, "Чтение/запись схемы тенанта", "SQL")
+Rel(analytics, db, "Чтение агрегатов", "SQL")
+
+@enduml

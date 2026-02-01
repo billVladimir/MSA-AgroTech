@@ -1,0 +1,34 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Container.puml
+
+title SaaS Core — C2 (Изоляция B: БД-на-тенанта)
+
+Person(customerUser, "Пользователь клиента")
+
+System_Boundary(core, "SaaS Core") {
+    Container(api, "Public API", "HTTPS", "API с учетом тенанта")
+    Container(iam, "IAM", "OIDC/OAuth2", "Аутентификация и авторизация с учетом тенанта")
+    Container(dbRouter, "Роутер БД тенантов", "Внутренний", "Определяет подключение тенант -> БД")
+    Container(ingest, "Сервис приема данных", "AMQP/HTTPS", "Прием потоков данных с ферм")
+    Container(analytics, "Сервис аналитики", "Внутренний", "Отчеты и использование")
+    
+    ContainerDb(sharedDb, "Общая БД", "PostgreSQL", "Глобальные данные (тенанты, планы, ссылки на пользователей)")
+    ContainerDb(tdb1, "БД тенанта #1", "PostgreSQL", "Данные для тенанта A")
+    ContainerDb(tdbN, "БД тенанта #N", "PostgreSQL", "Данные для тенанта N")
+}
+
+Rel(customerUser, api, "Использует", "HTTPS")
+Rel(api, iam, "Аутентификация", "OIDC")
+
+Rel(ingest, dbRouter, "Определение тенант->БД", "Внутренний")
+Rel(dbRouter, sharedDb, "Чтение реестра тенантов", "SQL")
+Rel(ingest, tdb1, "Чтение/запись", "SQL (выбор по тенанту)")
+Rel(ingest, tdbN, "Чтение/запись", "SQL (выбор по тенанту)")
+
+Rel(analytics, sharedDb, "Индексы использования", "SQL")
+
+Rel(api, dbRouter, "Доступ к данным тенанта", "Внутренний")
+Rel(analytics, dbRouter, "Агрегация данных", "Внутренний")
+
+@enduml

@@ -1,0 +1,55 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Container.puml
+
+title To-Be SaaS Core — C2 (Рекомендуется БД-на-тенанта)
+
+Person(customerUser, "Пользователь клиента")
+
+System_Ext(psp, "Российская платёжная система", "ЮKassa/Тинькофф")
+System_Ext(edgePlatform, "Edge платформа фермы", "Локальная система")
+
+System_Boundary(core, "SaaS Core") {
+    Container(api, "Public API", "HTTPS", "Клиентский API с учетом тенанта")
+    Container(iam, "IAM", "OIDC/OAuth2", "Аутентификация с учетом тенанта")
+    Container(cfg, "Сервис конфигураций", "HTTPS", "Политики и конфигурации для Edge")
+    Container(ingest, "Сервис приема данных", "AMQP/HTTPS", "Прием потоков данных с ферм")
+    Container(usage, "Учет использования", "Internal", "Сбор данных использования для биллинга")
+    Container(billing, "Биллинг и подписки", "Internal", "Тарифы/лимиты/счета")
+    Container(pay, "Платежный адаптер", "HTTPS", "Адаптеры PSP + обработка webhook")
+    Container(devPortal, "Портал разработчика", "HTTPS", "Документация/SDK/онбординг")
+    Container(dbRouter, "Роутер БД тенантов", "Internal", "Определяет подключение тенант->БД")
+    ContainerDb(sharedDb, "Общая БД", "PostgreSQL", "Тенанты, ссылки пользователей, тарифы, подписки")
+    ContainerDb(tenantDb, "БД тенантов", "PostgreSQL", "Операционные данные по тенантам")
+    Container(analytics, "Аналитика и метрики", "Internal", "Отчеты, экспорт")
+}
+
+Rel(customerUser, api, "Использует", "HTTPS")
+Rel(customerUser, devPortal, "Чтение документации", "HTTPS")
+
+Rel(api, iam, "Аутентификация", "OIDC")
+Rel(api, cfg, "Управление конфигурациями", "HTTPS")
+
+Rel(api, billing, "Самообслуживание биллинга", "HTTPS")
+Rel(billing, pay, "Создание платежа/возврата", "HTTPS")
+
+Rel(pay, sharedDb, "Маппинг платежей + дедупликация webhook", "SQL")
+Rel(billing, sharedDb, "Тарифы/подписки/счета", "SQL")
+Rel(usage, sharedDb, "Индексы использования", "SQL")
+
+Rel(ingest, dbRouter, "Определение БД тенанта", "Internal")
+Rel(dbRouter, sharedDb, "Реестр тенантов", "SQL")
+Rel(ingest, tenantDb, "Запись данных фермы", "SQL")
+Rel(analytics, tenantDb, "Чтение данных тенанта", "SQL")
+Rel(analytics, sharedDb, "Кросс-тенантные индексы (опционально)", "SQL")
+
+Rel(cfg, dbRouter, "Получение конфигураций тенанта", "Internal")
+Rel(iam, sharedDb, "Проверка прав доступа", "SQL")
+Rel(usage, dbRouter, "Сбор метрик использования", "Internal")
+
+Rel(pay, psp, "Платежи", "HTTPS")
+
+Rel(edgePlatform, ingest, "Унифицированный поток данных с ферм", "AMQP/HTTPS")
+Rel(cfg, edgePlatform, "Распределение конфигураций", "HTTPS/MQTT")
+
+@enduml

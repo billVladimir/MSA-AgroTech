@@ -1,0 +1,39 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Container.puml
+
+title MVP мониторинга свиноводческих ферм - C1 (Central-first)
+
+Person(operator, "Оператор фермы", "Реагирует на инциденты на месте")
+Person(manager, "Менеджер", "Контроль и аналитика")
+Person(vet, "Ветеринар", "Оценка состояния животных")
+
+System_Ext(cameras, "Видеокамеры")
+System_Ext(sensors, "Датчики и контроллеры")
+System_Ext(equipment, "Кормушки и поилки")
+System_Ext(localNotify, "Локальные каналы оповещения")
+
+System_Boundary(farm, "Ферма") {
+    System(edgeAgent, "Edge-агент фермы", "Сбор данных, буферизация, передача")
+}
+
+System_Boundary(core, "Головной офис / Облако") {
+    System(coreSystem, "Центральная платформа мониторинга", "Видеоаналитика, правила,\n управление, хранение данных")
+    System(auth, "IAM", "Аутентификация и роли")
+    System(extSystems, "Внешние системы", "BI, ERP, аналитика")
+}
+
+Rel(cameras, edgeAgent, "Видеопоток")
+Rel(sensors, edgeAgent, "Телеметрия")
+Rel(edgeAgent, coreSystem, "Передача данных")
+Rel(coreSystem, equipment, "Команды управления")
+Rel(coreSystem, localNotify, "Оповещения")
+
+Rel(coreSystem, auth, "Использует")
+Rel(coreSystem, extSystems, "Передает метрики")
+
+Rel(operator, coreSystem, "Получает уведомления")
+Rel(manager, coreSystem, "Работает через web / API")
+Rel(vet, coreSystem, "Анализирует данные")
+
+@enduml

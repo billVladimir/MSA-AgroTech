@@ -1,0 +1,72 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Container.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Component.puml
+
+title MVP мониторинга ферм — C2 (Edge-first)
+
+Person(operator, "Оператор фермы", "Реагирует на инциденты на месте")
+Person(manager, "Менеджер", "Контроль и аналитика")
+Person(vet, "Ветеринар", "Оценка состояния животных")
+
+System_Ext(cameras, "Видеокамеры", "RTSP / ONVIF")
+System_Ext(sensors, "Датчики", "MQTT / HTTP")
+System_Ext(equipment, "Кормушки и поилки", "Vendor-specific protocols")
+System_Ext(localNotify, "Локальные каналы оповещения", "SMS / сирена / табло")
+
+System_Boundary(edge, "Ферма [Edge]") {
+    Container(edgeApi, "Edge Platform API", "Application", "Доменные контексты:\n МониторингЖивотных, УчетПоголовья")
+    
+    Container(video, "Видеоаналитика", "Application", "ML-модель, анализ видеопотока")
+    
+    Container(resources, "УправлениеРесурсами", "Application", "Корм, вода, фильтрация")
+    
+    Container(notify, "ОповещенияИУведомления", "Application", "Локальные уведомления и эскалации")
+    
+    Container(sync, "Sync Agent", "Infrastructure", "Буферизация, доставка данных в Core")
+    
+    ContainerDb(edgeDb, "Edge DB", "Database", "Локальное хранилище")
+}
+
+System_Boundary(core, "Головной офис / Облако") {
+    Container(coreApi, "Core API", "Application", "Центральная платформа")
+    
+    Container(broker, "Message Broker", "Infrastructure", "Очередь событий")
+    
+    Container(analytics, "АналитикаИМетрики", "Application", "Агрегации, прогнозы, BI")
+    
+    Container(iam, "IAM", "Application", "Аутентификация и роли")
+}
+
+' Камеры и видеоаналитика
+Rel(cameras, video, "Видеопоток", "RTSP / ONVIF")
+Rel(video, edgeApi, "События аналитики", "HTTP (REST, async)")
+
+' Датчики и Edge API
+Rel(sensors, edgeApi, "Телеметрия", "MQTT / HTTP")
+Rel(edgeApi, edgeDb, "Чтение/запись", "SQL")
+Rel(resources, edgeDb, "Чтение/запись", "SQL")
+
+' Управление оборудованием
+Rel(resources, equipment, "Команды управления", "Vendor-specific protocols")
+
+' Оповещения
+Rel(edgeApi, notify, "Триггеры уведомлений", "In-process / HTTP")
+Rel(notify, localNotify, "Оповещения", "SMS / GPIO / локальные каналы")
+
+' Синхронизация с Core
+Rel(edgeApi, sync, "Данные для синхронизации", "HTTP (REST)")
+Rel(sync, broker, "Единый поток данных", "AMQP (RabbitMQ)")
+
+' Core инфраструктура
+Rel(coreApi, broker, "Подписка на события", "AMQP")
+Rel(coreApi, analytics, "Передача данных", "HTTP / gRPC")
+Rel(coreApi, iam, "Аутентификация", "OAuth2 / OIDC")
+Rel(coreApi, sync, "Конфигурации и политики", "HTTP (REST)")
+
+' Пользовательские взаимодействия
+Rel(operator, edgeApi, "Локальный интерфейс", "HTTP")
+Rel(manager, coreApi, "Web / API", "HTTPS")
+Rel(vet, analytics, "Отчеты и аналитика", "HTTPS")
+
+@enduml

@@ -1,0 +1,34 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Container.puml
+
+title SaaS Core — Биллинг и платежи (Фрагмент C2)
+
+System_Ext(psp, "Российская платёжная система", "ЮKassa/Тинькофф")
+
+System_Boundary(core, "SaaS Core") {
+    Container(billing, "Биллинг и подписки", "Internal", "Тарифы/подписки/счета/лимиты")
+    Container(usage, "Учет использования", "Internal", "События использования и агрегация")
+    Container(pay, "Платежный адаптер", "HTTPS", "Адаптеры PSP + обработчик webhook")
+    Container(api, "Public API", "HTTPS", "Самообслуживание клиентов")
+    ContainerDb(sharedDb, "Общая БД", "PostgreSQL", "Тенанты, тарифы, подписки, счета")
+}
+
+Rel(api, billing, "Управление подпиской / просмотр счетов", "HTTPS")
+Rel(usage, billing, "Агрегаты использования для биллинга", "Внутренние события/HTTP")
+Rel(billing, pay, "Создание платежа / возврата", "HTTPS")
+Rel(psp, pay, "Webhook статусов платежей", "HTTPS")
+Rel(billing, sharedDb, "Чтение/запись", "SQL")
+Rel(pay, sharedDb, "Сохранение маппинга платежей + дедупликация webhook", "SQL")
+
+' Дополнительные связи для полноты
+Person(customer, "Клиент SaaS", "Пользователь фермы или менеджер")
+Rel(customer, api, "Самообслуживание", "HTTPS")
+
+System_Ext(edgeServices, "Edge сервисы ферм", "Мониторинг и телеметрия")
+Rel(edgeServices, usage, "События использования", "AMQP/HTTPS")
+
+System_Ext(notification, "Каналы уведомлений", "Email/SMS/Telegram")
+Rel(billing, notification, "Уведомления о счетах и платежах", "HTTPS")
+
+@enduml

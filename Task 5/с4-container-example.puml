@@ -1,0 +1,47 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Container.puml
+
+title Пример интеграции — Компания как SaaS Tenant + Фермы (C2)
+
+System_Boundary(client, "Клиент: АгроТех X (Tenant)") {
+    Container(clientErp, "ERP/BI клиента", "Internal", "Системы компании")
+    Container(farmEdge, "Фермы (Edge)", "Edge", "Несколько ферм с Edge-first контуром")
+    Container(sync, "Агент синхронизации (на ферму)", "Edge", "Буферизованная синхронизация")
+}
+
+System_Boundary(core, "SaaS Core") {
+    Container(api, "Public API", "HTTPS", "API с учетом тенанта")
+    Container(ingest, "Сервис приема данных", "AMQP/HTTPS", "Прием потоков данных с ферм")
+    Container(cfg, "Сервис конфигураций", "HTTPS", "Политики и конфигурации")
+    Container(analytics, "Аналитика и метрики", "Internal", "Отчеты/экспорт")
+    ContainerDb(tenantDb, "БД тенанта (АгроТех X)", "PostgreSQL", "Изолированная БД для этого тенанта")
+    ContainerDb(sharedDb, "Общая БД", "PostgreSQL", "Тенанты/биллинг")
+}
+
+' Синхронизация данных с ферм
+Rel(sync, ingest, "Унифицированный поток данных с ферм", "AMQP/HTTPS")
+
+' Управление конфигурациями
+Rel(cfg, sync, "Конфигурации/политики", "HTTPS")
+
+' Обработка данных в SaaS Core
+Rel(ingest, tenantDb, "Запись событий/телеметрии/инцидентов", "SQL")
+Rel(analytics, tenantDb, "Чтение для отчетов", "SQL")
+
+' Интеграция с системами клиента
+Rel(clientErp, api, "Интегрируется (чтение инцидентов/метрик)", "HTTPS")
+Rel(api, analytics, "Отчеты/экспорт", "Internal")
+Rel(api, sharedDb, "Биллинг/учетная информация", "SQL")
+
+' Дополнительные связи для полноты
+Rel(farmEdge, sync, "Передача данных", "Internal")
+Rel(api, cfg, "Управление конфигурациями", "HTTPS")
+Rel(cfg, sharedDb, "Сохранение конфигураций тенанта", "SQL")
+
+' Пользователь для контекста
+Person(manager, "Менеджер АгроТех X", "Управляет фермами через облако")
+Rel(manager, api, "Использует платформу", "HTTPS")
+Rel(manager, clientErp, "Работает с ERP", "Internal")
+
+@enduml

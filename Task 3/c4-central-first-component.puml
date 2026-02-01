@@ -1,0 +1,35 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title Core API — Component Diagram (Central-first)
+
+Component(publicApi, "Public API", "Interface", "API для web и внешних систем")
+Component(adminApi, "Admin API", "Interface", "Администрирование и управление политиками")
+Component(syncConfigApi, "Sync Config API", "Interface", "Передача конфигураций и политик на Edge")
+
+Component(edgeStreamConsumer, "Edge Stream Consumer", "Integration", "Получение событий из брокера сообщений")
+
+Component(policyMgmt, "Policy Management", "Domain", "Правила, политики, пороги") 
+Component(eventProcessing, "Event Processing", "Domain", "Обработка событий от Edge")
+Component(analyticsPrep, "Analytics Preparation", "Domain", "Подготовка данных для аналитики")
+
+Component(repoPorts, "Repository Interfaces", "Persistence", "Абстракции доступа к данным")
+Component(brokerClient, "Message Broker Client", "Integration", "Работа с RabbitMQ")
+
+ContainerDb(coreDb, "Core DB", "Database", "Центральное хранилище")
+
+Rel(publicApi, policyMgmt, "управление")
+Rel(adminApi, policyMgmt, "CRUD политик")
+Rel(syncConfigApi, policyMgmt, "читает конфигурации")
+
+Rel(edgeStreamConsumer, eventProcessing, "передаёт события")
+Rel(eventProcessing, analyticsPrep, "агрегаты для аналитики")
+
+Rel(eventProcessing, repoPorts, "сохраняет события")
+Rel(policyMgmt, repoPorts, "сохраняет правила")
+Rel(repoPorts, coreDb, "SQL")
+
+Rel(edgeStreamConsumer, brokerClient, "AMQP (consume)")
+Rel(brokerClient, edgeStreamConsumer, "AMQP (subscribe)")
+
+@enduml
