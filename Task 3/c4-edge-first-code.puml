@@ -1,0 +1,150 @@
+@startuml
+title Edge Platform API / Monitoring Domain — Code Diagram (C4)
+
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam defaultFontSize 10
+
+package "monitoring-domain/" as MD {
+
+  ' ====== Domain Model ======
+  class AnimalState {
+    +id: AnimalId
+    +status: AnimalStatus
+    +lastSeenAt: Instant
+    +indicators: Indicators
+    +applyTelemetry(t: TelemetrySnapshot)
+    +applyVideoEvent(e: VideoEvent)
+  }
+
+  class HerdState {
+    +herdId: HerdId
+    +countEstimate: int
+    +lastRecountAt: Instant
+    +recount(delta: int)
+  }
+
+  class TelemetrySnapshot {
+    +sensorId: SensorId
+    +ts: Instant
+    +metrics: Map
+  }
+
+  class VideoEvent {
+    +cameraId: CameraId
+    +ts: Instant
+    +type: VideoEventType
+    +confidence: float
+    +zoneId: ZoneId
+  }
+
+  ' ====== Domain Rules / Policies ======
+  interface MonitoringPolicy {
+    +evaluate(state: AnimalState, ctx: MonitoringContext): EvaluationResult
+  }
+
+  class DefaultMonitoringPolicy {
+    +evaluate(state: AnimalState, ctx: MonitoringContext): EvaluationResult
+  }
+
+  class MonitoringContext {
+    +farmId: FarmId
+    +thresholds: Thresholds
+    +timeWindowSec: int
+  }
+
+  class EvaluationResult {
+    +status: AnimalStatus
+    +alerts: List<AlertCandidate>
+  }
+
+  class AlertCandidate {
+    +type: AlertType
+    +severity: Severity
+    +reason: String
+  }
+
+  class MonitoringService {
+    -policy: MonitoringPolicy
+    -repo: AnimalStateRepository
+    -alerts: AlertingPort
+    -outbox: SyncOutboxPort
+    +ingestTelemetry(t: TelemetrySnapshot)
+    +handleVideoEvent(e: VideoEvent)
+  }
+
+  class StateAggregator {
+    +mergeTelemetry(state: AnimalState, t: TelemetrySnapshot)
+    +mergeVideo(state: AnimalState, e: VideoEvent)
+  }
+
+  class AlertingService {
+    -alerts: AlertingPort
+    -outbox: SyncOutboxPort
+    +emit(alerts: List<AlertCandidate>, state: AnimalState)
+  }
+
+  interface AnimalStateRepository {
+    +getBySensor(sensorId: SensorId): AnimalState
+    +getByZone(zoneId: ZoneId): List<AnimalState>
+    +save(state: AnimalState)
+    +saveHerd(herd: HerdState)
+  }
+
+  interface AlertingPort {
+    +trigger(alert: AlertCandidate, state: AnimalState)
+  }
+
+  interface SyncOutboxPort {
+    +append(event: DomainEvent)
+  }
+
+
+  abstract class DomainEvent {
+    +eventId: UUID
+    +occurredAt: Instant
+    +type: String
+  }
+
+  class AnimalStatusChangedEvent extends DomainEvent {
+    +animalId: AnimalId
+    +from: AnimalStatus
+    +to: AnimalStatus
+  }
+
+  class AlertRaisedEvent extends DomainEvent {
+    +alertType: AlertType
+    +severity: Severity
+    +animalId: AnimalId
+  }
+}
+
+MonitoringService --> AnimalStateRepository : load/save
+MonitoringService --> StateAggregator : aggregate
+MonitoringService --> MonitoringPolicy : evaluate
+MonitoringService --> MonitoringContext : build context
+MonitoringService --> EvaluationResult : consume result
+
+StateAggregator --> AnimalState : update
+StateAggregator --> HerdState : update
+
+MonitoringService --> AnimalStatusChangedEvent : create
+MonitoringService --> SyncOutboxPort : append status event
+
+MonitoringPolicy --> EvaluationResult : returns
+EvaluationResult --> AlertCandidate : alerts
+
+AlertingService --> AlertCandidate : consume
+AlertingService --> AlertRaisedEvent : create
+AlertingService --> AlertingPort : trigger notify
+AlertingService --> SyncOutboxPort : append alert event
+
+DefaultMonitoringPolicy ..|> MonitoringPolicy
+
+MonitoringService --> TelemetrySnapshot : ingestTelemetry(param)
+MonitoringService --> VideoEvent : handleVideoEvent(param)
+
+AnimalState --> TelemetrySnapshot : applyTelemetry(param)
+AnimalState --> VideoEvent : applyVideoEvent(param)
+
+@enduml

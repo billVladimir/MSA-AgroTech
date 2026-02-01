@@ -1,0 +1,51 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Container.puml
+
+title SaaS Core — C2 (Изоляция C: инстанс-на-тенанта)
+
+System_Boundary(shared, "Общие сервисы") {
+    Container(globalIam, "Глобальный IAM", "OIDC/OAuth2", "Централизованная аутентификация")
+    Container(monitoring, "Глобальный мониторинг", "Internal", "Мониторинг всех инстансов")
+}
+
+System_Boundary(tenantA, "Выделенный стек для Тенанта A") {
+    Container(apiA, "Public API", "HTTPS", "Выделенный API")
+    Container(iamA, "IAM", "OIDC/OAuth2", "Локальная авторизация")
+    Container(ingestA, "Сервис приема данных", "AMQP/HTTPS", "Выделенный ингресс")
+    ContainerDb(dbA, "БД Тенанта A", "PostgreSQL", "Выделенная база данных")
+}
+
+System_Boundary(tenantB, "Выделенный стек для Тенанта B") {
+    Container(apiB, "Public API", "HTTPS", "Выделенный API")
+    Container(iamB, "IAM", "OIDC/OAuth2", "Локальная авторизация")
+    Container(ingestB, "Сервис приема данных", "AMQP/HTTPS", "Выделенный ингресс")
+    ContainerDb(dbB, "БД Тенанта B", "PostgreSQL", "Выделенная база данных")
+}
+
+' Внутренние связи внутри тенантов
+Rel(apiA, iamA, "Проверка прав", "Internal")
+Rel(apiA, dbA, "Доступ к данным", "SQL")
+Rel(ingestA, dbA, "Запись данных", "SQL")
+
+Rel(apiB, iamB, "Проверка прав", "Internal")
+Rel(apiB, dbB, "Доступ к данным", "SQL")
+Rel(ingestB, dbB, "Запись данных", "SQL")
+
+' Связи с общими сервисами
+Rel(iamA, globalIam, "Валидация токенов", "OIDC")
+Rel(iamB, globalIam, "Валидация токенов", "OIDC")
+
+Rel(apiA, monitoring, "Метрики и логи", "HTTPS/Logs")
+Rel(apiB, monitoring, "Метрики и логи", "HTTPS/Logs")
+Rel(ingestA, monitoring, "Метрики обработки", "HTTPS/Logs")
+Rel(ingestB, monitoring, "Метрики обработки", "HTTPS/Logs")
+
+' Пользовательские связи (добавлены для полноты)
+Person(userA, "Пользователь Тенанта A")
+Person(userB, "Пользователь Тенанта B")
+
+Rel(userA, apiA, "Доступ к приложению", "HTTPS")
+Rel(userB, apiB, "Доступ к приложению", "HTTPS")
+
+@enduml

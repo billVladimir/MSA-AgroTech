@@ -1,0 +1,30 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title Edge Platform API — Component Diagram (Edge-first)
+
+Component(telemetryIngress, "Telemetry Ingress", "Interface", "Приём телеметрии от датчиков (HTTP/MQTT адаптировано)")
+Component(operatorApi, "Operator API", "Interface", "Локальный API для оператора фермы")
+Component(videoEventsHandler, "Video Events Handler", "Integration", "Обработка событий от сервиса видеоаналитики")
+
+Component(monitoringDomain, "Monitoring Domain", "Domain", "Агрегация данных и оценка состояния животных")
+Component(animalStateMgmt, "Animal State Management", "Domain", "Управление состоянием и поголовьем")
+Component(alertingLogic, "Alerting Logic", "Domain", "Правила и триггеры оповещений")
+
+Component(syncClient, "Sync Client", "Integration", "Публикация данных в Sync Agent")
+Component(repoPorts, "Repository Interfaces", "Persistence", "Абстракции доступа к данным")
+
+ContainerDb(edgeDb, "Edge DB", "Database", "Локальное хранилище состояния")
+
+Rel(telemetryIngress, monitoringDomain, "передаёт телеметрию")
+Rel(videoEventsHandler, monitoringDomain, "передаёт события видео")
+Rel(operatorApi, animalStateMgmt, "запросы просмотра/управления")
+
+Rel(monitoringDomain, animalStateMgmt, "обновляет состояние")
+Rel(monitoringDomain, alertingLogic, "инициирует проверку правил")
+
+Rel(alertingLogic, syncClient, "публикует события")
+Rel(animalStateMgmt, repoPorts, "читает/пишет")
+Rel(repoPorts, edgeDb, "SQL")
+
+@enduml

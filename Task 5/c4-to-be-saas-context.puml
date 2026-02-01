@@ -1,0 +1,25 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+
+title Система мониторинга свиноводческих ферм - Контекст
+
+Person(operator, "Оператор фермы", "Локальное управление и реагирование")
+Person(manager, "Менеджер", "Контроль и аналитика через облако")
+Person(vet, "Ветеринар", "Оценка состояния животных")
+
+System(saasPlatform, "SaaS Platform мониторинга", "Облачная платформа для управления фермами\nEdge-first архитектура, мультитенантность")
+
+System(edgePlatform, "Edge платформа фермы", "Локальная система мониторинга\nАвтономная работа, видеоаналитика")
+
+System_Ext(psp, "Платежная система", "Российские PSP (ЮKassa/Тинькофф)")
+
+' Основные бизнес-взаимодействия
+Rel(operator, edgePlatform, "Работает на месте", "Локальный интерфейс")
+Rel(manager, saasPlatform, "Управляет фермами", "Облачный интерфейс")
+Rel(vet, saasPlatform, "Анализирует данные", "Отчеты и аналитика")
+
+' Технические взаимодействия
+Rel(edgePlatform, saasPlatform, "Синхронизирует данные", "Сеть")
+Rel(saasPlatform, psp, "Обрабатывает платежи", "HTTPS")
+
+@enduml

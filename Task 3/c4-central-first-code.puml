@@ -1,0 +1,109 @@
+@startuml
+title Core API / Event Processing — Code Diagram (C4)
+
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam defaultFontSize 10
+hide empty members
+
+package "event-processing/" as EP {
+
+  class EventParser {
+    +parse(envelope: EdgeEnvelope): EdgeEvent
+  }
+
+  interface EventHandler {
+    {abstract} +handle(event: EdgeEvent)
+  }
+
+  class TelemetryEventHandler implements EventHandler {
+    -repo: EventRepository
+    -agg: FarmAggregator
+    +handle(event: EdgeEvent)
+  }
+
+  class VideoIncidentEventHandler implements EventHandler {
+    -repo: EventRepository
+    -rules: PolicyEvaluator
+    -publisher: NotificationPublisher
+    +handle(event: EdgeEvent)
+  }
+
+  class EventRouter {
+    -handlers: Map<String, EventHandler>
+    +route(event: EdgeEvent)
+  }
+
+  class PolicyEvaluator {
+    -policyRepo: PolicyRepository
+    +evaluate(event: VideoIncidentEvent): PolicyDecision
+  }
+
+  class PolicyDecision {
+    +shouldNotify: boolean
+    +severity: Severity
+    +reason: String
+  }
+
+  class FarmAggregator {
+    +updateTelemetry(event: TelemetryEvent)
+    +updateCounters(event: EdgeEvent)
+  }
+
+  interface EventRepository {
+    +isProcessed(messageId: UUID): boolean
+    +markProcessed(messageId: UUID)
+    +saveRaw(event: EdgeEvent)
+    +saveDerived(record: DerivedRecord)
+  }
+
+  class DerivedRecord {
+    +farmId: FarmId
+    +ts: Instant
+    +kind: String
+    +value: String
+  }
+
+  interface PolicyRepository {
+    +getActivePolicies(farmId: FarmId): List<Policy>
+  }
+
+  interface NotificationPublisher {
+    +publish(decision: PolicyDecision, event: EdgeEvent)
+  }
+
+  class AlertPublishedEvent {
+    +farmId: FarmId
+    +severity: Severity
+    +incidentType: IncidentType
+  }
+
+  class EventProcessingService {
+    -repo: EventRepository
+    -parser: EventParser
+    -router: EventRouter
+    +process(envelope: EdgeEnvelope)
+  }
+}
+
+EventProcessingService --> EventRepository : idempotency
+EventProcessingService --> EventParser : parse
+EventProcessingService --> EventRouter : route
+
+EventRouter --> EventHandler : dispatch
+
+TelemetryEventHandler --> EventRepository : saveRaw/saveDerived
+TelemetryEventHandler --> FarmAggregator : update
+
+VideoIncidentEventHandler --> EventRepository : saveRaw
+VideoIncidentEventHandler --> PolicyEvaluator : evaluate
+PolicyEvaluator --> PolicyRepository : load policies
+VideoIncidentEventHandler --> NotificationPublisher : publish
+
+PolicyEvaluator --> PolicyDecision : returns
+
+EventRepository --> DerivedRecord : saves
+
+NotificationPublisher ..> AlertPublishedEvent : creates
+
+@enduml

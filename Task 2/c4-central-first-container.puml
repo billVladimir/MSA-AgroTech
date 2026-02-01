@@ -1,0 +1,64 @@
+@startuml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Context.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Container.puml
+!include https://raw.githubusercontent.com/kirchsth/C4-PlantUML/extended/C4_Component.puml
+
+title MVP мониторинга ферм — C2 (Central-first, final)
+
+Person(operator, "Оператор фермы", "Реагирует на инциденты на месте")
+Person(manager, "Менеджер", "Контроль и аналитика")
+Person(vet, "Ветеринар", "Оценка состояния животных")
+
+System_Ext(cameras, "Видеокамеры", "RTSP / ONVIF")
+System_Ext(sensors, "Датчики", "MQTT / HTTP")
+System_Ext(equipment, "Кормушки и поилки", "Vendor-specific protocols")
+System_Ext(localNotify, "Локальные каналы оповещения", "SMS / сирена / табло")
+
+System_Boundary(edge, "Ферма (Edge)") {
+    Container(edgeAgent, "Edge Agent", "Application", "Сбор данных, буферизация, ретрансляция")
+    Container(notify, "Локальные уведомления", "Application", "Доставка уведомлений на месте")
+}
+
+System_Boundary(core, "Головной офис / Облако") {
+    Container(coreApi, "Core API", "Application", "Центральная логика, правила, управление")
+    Container(video, "Видеоаналитика", "Application", "ML-анализ видеопотоков")
+    Container(resources, "УправлениеРесурсами", "Application", "Корм, вода, фильтрация")
+    Container(broker, "Message Broker", "Infrastructure", "RabbitMQ (AMQP)")
+    Container(analytics, "АналитикаИМетрики", "Application", "BI, агрегации, прогнозы")
+    Container(iam, "IAM", "Application", "OAuth2 / OIDC")
+    ContainerDb(coreDb, "Core DB", "Database", "Центральное хранилище")
+}
+
+' Edge сбор данных
+Rel(cameras, edgeAgent, "Видеопоток", "RTSP / ONVIF")
+Rel(sensors, edgeAgent, "Телеметрия", "MQTT / HTTP")
+
+' Передача данных в Cloud
+Rel(edgeAgent, broker, "Данные и события", "AMQP (RabbitMQ)")
+
+' Обработка в Core
+Rel(broker, coreApi, "События", "AMQP")
+Rel(coreApi, coreDb, "Чтение/запись", "SQL")
+
+' Видеоаналитика
+Rel(coreApi, video, "Видео для анализа", "Internal / gRPC")
+Rel(video, coreApi, "Результаты аналитики", "Internal / gRPC")
+
+' Управление оборудованием
+Rel(coreApi, resources, "Команды управления", "Internal / HTTP")
+Rel(resources, equipment, "Команды управления", "Vendor-specific protocols")
+
+' Дополнительные сервисы Core
+Rel(coreApi, analytics, "Передача данных", "HTTP / gRPC")
+Rel(coreApi, iam, "Аутентификация", "OAuth2 / OIDC")
+
+' Оповещения
+Rel(coreApi, notify, "Оповещения", "HTTP")
+Rel(notify, localNotify, "Оповещения", "SMS / GPIO / локальные каналы")
+
+' Пользовательские взаимодействия
+Rel(operator, coreApi, "Уведомления и интерфейс", "HTTPS")
+Rel(manager, coreApi, "Web / API", "HTTPS")
+Rel(vet, analytics, "Отчеты и аналитика", "HTTPS")
+
+@enduml
